@@ -4,26 +4,34 @@ import { env } from '../config/env';
 import { UserRepository } from '../repositories/user.repository';
 import { RegisterDTO, LoginDTO } from '../schemas/chat.schemas';
 
-export interface JwtPayload {
+export class HttpError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'HttpError';
+  }
+}
+
+export interface AuthTokenPayload {
   userId: string;
   username: string;
 }
 
 export const AuthService = {
-  signToken(payload: JwtPayload): string {
+  signToken(payload: AuthTokenPayload): string {
     return jwt.sign(payload, env.JWT_SECRET, { expiresIn: '7d' });
   },
 
-  verifyToken(token: string): JwtPayload {
-    return jwt.verify(token, env.JWT_SECRET) as JwtPayload;
+  verifyToken(token: string): AuthTokenPayload {
+    return jwt.verify(token, env.JWT_SECRET) as AuthTokenPayload;
   },
 
   async register(dto: RegisterDTO) {
     const existing = await UserRepository.findOne({ where: { username: dto.username } });
     if (existing) {
-      const err = new Error('Username already taken') as Error & { statusCode?: number };
-      err.statusCode = 409;
-      throw err;
+      throw new HttpError(409, 'Username already taken');
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
@@ -46,9 +54,7 @@ export const AuthService = {
       .getOne();
 
     if (!found || !(await bcrypt.compare(dto.password, found.passwordHash))) {
-      const err = new Error('Invalid username or password') as Error & { statusCode?: number };
-      err.statusCode = 401;
-      throw err;
+      throw new HttpError(401, 'Invalid username or password');
     }
 
     const user = { id: found.id, username: found.username, avatarColor: found.avatarColor };
@@ -59,9 +65,7 @@ export const AuthService = {
   async getMe(userId: string) {
     const found = await UserRepository.findOne({ where: { id: userId } });
     if (!found) {
-      const err = new Error('User not found') as Error & { statusCode?: number };
-      err.statusCode = 404;
-      throw err;
+      throw new HttpError(404, 'User not found');
     }
     return { id: found.id, username: found.username, avatarColor: found.avatarColor };
   },
